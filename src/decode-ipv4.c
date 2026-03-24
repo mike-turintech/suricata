@@ -888,6 +888,131 @@ static int DecodeIPV4OptionsTSTest04(void)
     PASS;
 }
 
+/** \test IPV4 with TS option (len too small). */
+static int DecodeIPV4OptionsTSTest05(void)
+{
+    uint8_t raw_opts[] = {
+        IPV4_OPT_TS, 0x03, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00
+    };
+    Packet *p = PacketGetFromAlloc();
+    FAIL_IF_NULL(p);
+
+    IPV4Options opts;
+    memset(&opts, 0x00, sizeof(opts));
+    DecodeIPV4Options(p, raw_opts, sizeof(raw_opts), &opts);
+    FAIL_IF((p->flags & PKT_IS_INVALID) == 0);
+    FAIL_IF(opts.o_ts.type != 0);
+    PacketFree(p);
+    PASS;
+}
+
+/** \test IPV4 with TS option (flag 0 => 4 byte records; ptr misaligned). */
+static int DecodeIPV4OptionsTSTest06(void)
+{
+    /* len is 0x14 (20) bytes total including type+len */
+    uint8_t raw_opts[] = {
+        /* type, len, ptr */
+        IPV4_OPT_TS, 0x14, 0x0a,
+        /* ovfl|flag: ovfl 0, flag 0 */
+        0x00,
+        /* record payload (ts only, 4-byte records): 16 bytes */
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00
+    };
+
+    Packet *p = PacketGetFromAlloc();
+    FAIL_IF_NULL(p);
+
+    IPV4Options opts;
+    memset(&opts, 0x00, sizeof(opts));
+    DecodeIPV4Options(p, raw_opts, sizeof(raw_opts), &opts);
+    FAIL_IF((p->flags & PKT_IS_INVALID) == 0);
+    FAIL_IF(opts.o_ts.type != 0);
+    PacketFree(p);
+    PASS;
+}
+
+/** \test IPV4 with TS option (flag 3 => 8 byte records; ptr aligned and valid). */
+static int DecodeIPV4OptionsTSTest07(void)
+{
+    /* len is 0x14 (20) bytes total including type+len */
+    uint8_t raw_opts[] = {
+        /* type, len, ptr */
+        IPV4_OPT_TS, 0x14, 0x0d,
+        /* ovfl|flag: ovfl 0, flag 3 */
+        0x03,
+        /* record payload (ip+ts = 8 bytes), 1 record */
+        0x0a, 0x00, 0x00, 0x01,
+        0x00, 0x00, 0x00, 0x01,
+        /* remaining record space (8 bytes) */
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00
+    };
+
+    Packet *p = PacketGetFromAlloc();
+    FAIL_IF_NULL(p);
+
+    IPV4Options opts;
+    memset(&opts, 0x00, sizeof(opts));
+    DecodeIPV4Options(p, raw_opts, sizeof(raw_opts), &opts);
+    FAIL_IF(p->flags & PKT_IS_INVALID);
+    FAIL_IF(opts.o_ts.type != IPV4_OPT_TS);
+    PacketFree(p);
+    PASS;
+}
+
+/** \test IPV4 with RR option (ptr too small). */
+static int DecodeIPV4OptionsRRTest05(void)
+{
+    uint8_t raw_opts[] = {
+        IPV4_OPT_RR, 0x07, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00
+    };
+    Packet *p = PacketGetFromAlloc();
+    FAIL_IF_NULL(p);
+
+    IPV4Options opts;
+    memset(&opts, 0x00, sizeof(opts));
+    DecodeIPV4Options(p, raw_opts, sizeof(raw_opts), &opts);
+    FAIL_IF((p->flags & PKT_IS_INVALID) == 0);
+    FAIL_IF(opts.o_rr.type != 0);
+    PacketFree(p);
+    PASS;
+}
+
+/** \test IPV4 option where len==2 (data == NULL), should be malformed for RR. */
+static int DecodeIPV4OptionsRRTest06(void)
+{
+    uint8_t raw_opts[] = { IPV4_OPT_RR, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+    Packet *p = PacketGetFromAlloc();
+    FAIL_IF_NULL(p);
+
+    IPV4Options opts;
+    memset(&opts, 0x00, sizeof(opts));
+    DecodeIPV4Options(p, raw_opts, sizeof(raw_opts), &opts);
+    FAIL_IF((p->flags & PKT_IS_INVALID) == 0);
+    FAIL_IF(opts.o_rr.type != 0);
+    PacketFree(p);
+    PASS;
+}
+
+/** \test IPV4 option where len==2 (data == NULL), should be malformed for TS. */
+static int DecodeIPV4OptionsTSTest08(void)
+{
+    uint8_t raw_opts[] = { IPV4_OPT_TS, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+    Packet *p = PacketGetFromAlloc();
+    FAIL_IF_NULL(p);
+
+    IPV4Options opts;
+    memset(&opts, 0x00, sizeof(opts));
+    DecodeIPV4Options(p, raw_opts, sizeof(raw_opts), &opts);
+    FAIL_IF((p->flags & PKT_IS_INVALID) == 0);
+    FAIL_IF(opts.o_ts.type != 0);
+    PacketFree(p);
+    PASS;
+}
+
 /** \test IPV4 with SEC option. */
 static int DecodeIPV4OptionsSECTest01(void)
 {
@@ -1576,12 +1701,18 @@ void DecodeIPV4RegisterTests(void)
     UtRegisterTest("DecodeIPV4OptionsRRTest02", DecodeIPV4OptionsRRTest02);
     UtRegisterTest("DecodeIPV4OptionsRRTest03", DecodeIPV4OptionsRRTest03);
     UtRegisterTest("DecodeIPV4OptionsRRTest04", DecodeIPV4OptionsRRTest04);
+    UtRegisterTest("DecodeIPV4OptionsRRTest05", DecodeIPV4OptionsRRTest05);
+    UtRegisterTest("DecodeIPV4OptionsRRTest06", DecodeIPV4OptionsRRTest06);
     UtRegisterTest("DecodeIPV4OptionsQSTest01", DecodeIPV4OptionsQSTest01);
     UtRegisterTest("DecodeIPV4OptionsQSTest02", DecodeIPV4OptionsQSTest02);
     UtRegisterTest("DecodeIPV4OptionsTSTest01", DecodeIPV4OptionsTSTest01);
     UtRegisterTest("DecodeIPV4OptionsTSTest02", DecodeIPV4OptionsTSTest02);
     UtRegisterTest("DecodeIPV4OptionsTSTest03", DecodeIPV4OptionsTSTest03);
     UtRegisterTest("DecodeIPV4OptionsTSTest04", DecodeIPV4OptionsTSTest04);
+    UtRegisterTest("DecodeIPV4OptionsTSTest05", DecodeIPV4OptionsTSTest05);
+    UtRegisterTest("DecodeIPV4OptionsTSTest06", DecodeIPV4OptionsTSTest06);
+    UtRegisterTest("DecodeIPV4OptionsTSTest07", DecodeIPV4OptionsTSTest07);
+    UtRegisterTest("DecodeIPV4OptionsTSTest08", DecodeIPV4OptionsTSTest08);
     UtRegisterTest("DecodeIPV4OptionsSECTest01", DecodeIPV4OptionsSECTest01);
     UtRegisterTest("DecodeIPV4OptionsSECTest02", DecodeIPV4OptionsSECTest02);
     UtRegisterTest("DecodeIPV4OptionsESECTest01", DecodeIPV4OptionsESECTest01);
